@@ -8,15 +8,15 @@
 
 `getObjectSource` 仍返回较短的片段。结果超过 12000 个字符时不再返回正文。类、程序、包含、接口、CDS、BDEF、SRVD 和透明表的大段源码通过文件读写，源码正文不进入对话。
 
-| 工具 | 作用 |
-|---|---|
-| `downloadSourceFile` | 把对象源码写到本机绝对路径。只返回路径、字节数和行数，不返回源码正文。之后用本地检索读这个文件。 |
-| `uploadSourceFile` | 读取本机绝对路径上的文件并写入 SAP。同一次调用里完成锁定、写入、解锁和语法检查。`activate` 为 true 时，仅在 `syntax.errorCount` 为 0 后激活。`transport` 填运输请求号，不填任务号。 |
-| `readProgramTexts` | 用文本元素自己的内容类型读取选择文本、文本符号和列表标题。不要用 `getObjectSource` 读这些地址，那个调用返回的是 HTML 预览。 |
-| `writeProgramTexts` | 按名称合并选择文本、文本符号或列表标题。只改传入的名称。有改动时激活。`transport` 填请求号。 |
-| `debuggerListenAttachVariables` | 在同一个有状态会话里听断点、附加调试器并读取变量。先调用 `debuggerSetBreakpoints`。本工具会阻塞，直到另一个会话命中断点。 |
-| `runReport` | 经 `ZCL_RUN_REPORT` 运行经典报表，返回 JSON 行供核对输出。变式属于当前 MCP 连接；未指定系统时用 QAS。`params` 覆盖变式中的同名字段。`max_rows` 默认 100，最大 500。 |
-| `runFunction` | 经 `ZCL_RUN_FUNCTION` 调用函数模块，把 exporting、changing、tables 作为 JSON 返回。优先传 `variant`：SAP GUI 中 SE37 测试数据目录的标题或编号。`importing`、`changing`、`tables` 按参数名补充或覆盖变式。以登录用户执行，可能修改数据。 |
+| 工具                            | 作用                                                                                                                                                                                                                                    |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `downloadSourceFile`            | 把对象源码写到本机绝对路径。只返回路径、字节数和行数，不返回源码正文。之后用本地检索读这个文件。                                                                                                                                        |
+| `uploadSourceFile`              | 读取本机绝对路径上的文件并写入 SAP。同一次调用里完成锁定、写入、解锁和语法检查。`activate` 为 true 时，仅在 `syntax.errorCount` 为 0 后激活。`transport` 填运输请求号，不填任务号。                                                     |
+| `readProgramTexts`              | 用文本元素自己的内容类型读取选择文本、文本符号和列表标题。不要用 `getObjectSource` 读这些地址，那个调用返回的是 HTML 预览。                                                                                                             |
+| `writeProgramTexts`             | 按名称合并选择文本、文本符号或列表标题。只改传入的名称。有改动时激活。`transport` 填请求号。                                                                                                                                            |
+| `debuggerListenAttachVariables` | 在同一个有状态会话里听断点、附加调试器并读取变量。先调用 `debuggerSetBreakpoints`。本工具会阻塞，直到另一个会话命中断点。                                                                                                               |
+| `runReport`                     | 经 `ZCL_RUN_REPORT` 运行经典报表，返回 JSON 行供核对输出。变式属于当前 MCP 连接；未指定系统时用 QAS。`params` 覆盖变式中的同名字段。`max_rows` 默认 100，最大 500。                                                                     |
+| `runFunction`                   | 经 `ZCL_RUN_FUNCTION` 调用函数模块，把 exporting、changing、tables 作为 JSON 返回。优先传 `variant`：SAP GUI 中 SE37 测试数据目录的标题或编号。`importing`、`changing`、`tables` 按参数名补充或覆盖变式。以登录用户执行，可能修改数据。 |
 
 ```text
 downloadSourceFile
@@ -123,48 +123,47 @@ node scripts/verify-stdio.mjs --offline docker run --rm -i --network none mcp-ab
 
 把下面这段说明提供给模型：
 
-````
 ## mcp-abap-abap-adt-api Server
 
 这个服务通过 ADT（ABAP Development Tools）API 访问 SAP 系统。可以查看 ABAP 对象、修改源码，以及管理运输请求。
 
 **主要工具和用法：**
 
-*   **`searchObject`：** 按查询字符串查找 ABAP 对象，例如类名。
-    *   `query`：（string，必填）搜索词。
-    *   返回对象 URI。示例：`/sap/bc/adt/oo/classes/zcl_invoice_xml_gen_model`
+- **`searchObject`：** 按查询字符串查找 ABAP 对象，例如类名。
+  - `query`：（string，必填）搜索词。
+  - 返回对象 URI。示例：`/sap/bc/adt/oo/classes/zcl_invoice_xml_gen_model`
 
-*   **`transportInfo`：** 读取指定对象的运输请求信息。
-    *   `objSourceUrl`：（string，必填）对象 URI，来自 `searchObject`。
-    *   返回运输请求详情，其中包括请求号（JSON 里的 `TRKORR`，或 `transportInfo.LOCKS.HEADER.TRKORR`）。
+- **`transportInfo`：** 读取指定对象的运输请求信息。
+  - `objSourceUrl`：（string，必填）对象 URI，来自 `searchObject`。
+  - 返回运输请求详情，其中包括请求号（JSON 里的 `TRKORR`，或 `transportInfo.LOCKS.HEADER.TRKORR`）。
 
-*   **`lock`：** 锁定 ABAP 对象以便编辑。
-    *   `objectUrl`：（string，必填）对象 URI。
-    *   返回 `lockHandle`，后续修改必须带上它。
+- **`lock`：** 锁定 ABAP 对象以便编辑。
+  - `objectUrl`：（string，必填）对象 URI。
+  - 返回 `lockHandle`，后续修改必须带上它。
 
-*   **`unLock`：** 解锁先前锁定的 ABAP 对象。
-    *   `objectUrl`：（string，必填）对象 URI。
-    *   `lockHandle`：（string，必填）`lock` 返回的锁句柄。
+- **`unLock`：** 解锁先前锁定的 ABAP 对象。
+  - `objectUrl`：（string，必填）对象 URI。
+  - `lockHandle`：（string，必填）`lock` 返回的锁句柄。
 
-*   **`setObjectSource`：** 修改较短的 ABAP 源码。大段源码用 `uploadSourceFile`。
-    *   `objectSourceUrl`：（string，必填）对象 URI，并且带后缀 `/source/main`。示例：`/sap/bc/adt/oo/classes/zcl_invoice_xml_gen_model/source/main`
-    *   `lockHandle`：（string，必填）`lock` 返回的锁句柄。
-    *   `source`：（string，必填）完整的修改后源码。
-    *   `transport`：（string，可选）运输请求号。
+- **`setObjectSource`：** 修改较短的 ABAP 源码。大段源码用 `uploadSourceFile`。
+  - `objectSourceUrl`：（string，必填）对象 URI，并且带后缀 `/source/main`。示例：`/sap/bc/adt/oo/classes/zcl_invoice_xml_gen_model/source/main`
+  - `lockHandle`：（string，必填）`lock` 返回的锁句柄。
+  - `source`：（string，必填）完整的修改后源码。
+  - `transport`：（string，可选）运输请求号。
 
-*   **`syntaxCheckCode`：** 对给定的 ABAP 源码做语法检查。
-    *   `code`：（string，上传文件后可以省略）要检查的源码。
-    *   `url`：（string，可选）对象 URL。
-    *   `mainUrl`：（string，可选）主 URL。
-    *   `mainProgram`：（string，可选）主程序。
-    *   `version`：（string，可选）版本。
-    *   返回语法检查结果，包括错误。
+- **`syntaxCheckCode`：** 对给定的 ABAP 源码做语法检查。
+  - `code`：（string，上传文件后可以省略）要检查的源码。
+  - `url`：（string，可选）对象 URL。
+  - `mainUrl`：（string，可选）主 URL。
+  - `mainProgram`：（string，可选）主程序。
+  - `version`：（string，可选）版本。
+  - 返回语法检查结果，包括错误。
 
-*   **`activate`：** 激活 ABAP 对象。激活和解除锁定的顺序见下面的说明。
-    *   `object`：要激活的对象。
+- **`activate`：** 激活 ABAP 对象。激活和解除锁定的顺序见下面的说明。
+  - `object`：要激活的对象。
 
-*   **`getObjectSource`：** 读取较短的 ABAP 源码。大段源码用 `downloadSourceFile`。
-    *   `objectSourceUrl`：（string，必填）对象 URI，并且带后缀 `/source/main`。
+- **`getObjectSource`：** 读取较短的 ABAP 源码。大段源码用 `downloadSourceFile`。
+  - `objectSourceUrl`：（string，必填）对象 URI，并且带后缀 `/source/main`。
 
 **修改 ABAP 代码的流程：**
 
@@ -178,40 +177,39 @@ node scripts/verify-stdio.mjs --offline docker run --rm -i --network none mcp-ab
 8.  **解锁：** 若仍持有锁，调用 `unLock`。激活前先解锁，否则会报使用者正在编辑。
 
 **注意：**
-*   **文件：** SAP 和本机文件系统是分开的。`getObjectSource` 只把源码放进工具结果，不会写文件。`downloadSourceFile` 才会把源码写到你指定的绝对路径。
-*   **文件名：** 本地文件建议用 `[对象名].[对象类型].abap`。例如程序 `SAPMV45A.prog.abap`，类 `CL_IXML.clas.abap`。
-*   **URL 后缀：** `setObjectSource` 和 `getObjectSource` 的源码地址要带 `/source/main`。`downloadSourceFile` 和 `uploadSourceFile` 的 `objectUrl` 不带这个后缀。
-*   **运输请求：** 填请求号，不填任务号。可以从 `transportInfo` 或用户那里取得。
-*   **锁句柄：** `setObjectSource` 和 `unLock` 必须使用 `lock` 返回的 `lockHandle`。锁可能过期，或被其他人释放；失败后要重新锁定。
-*   **激活顺序：** 先解锁再激活。工具返回 JSON，要查看其中的错误信息。
+
+- **文件：** SAP 和本机文件系统是分开的。`getObjectSource` 只把源码放进工具结果，不会写文件。`downloadSourceFile` 才会把源码写到你指定的绝对路径。
+- **文件名：** 本地文件建议用 `[对象名].[对象类型].abap`。例如程序 `SAPMV45A.prog.abap`，类 `CL_IXML.clas.abap`。
+- **URL 后缀：** `setObjectSource` 和 `getObjectSource` 的源码地址要带 `/source/main`。`downloadSourceFile` 和 `uploadSourceFile` 的 `objectUrl` 不带这个后缀。
+- **运输请求：** 填请求号，不填任务号。可以从 `transportInfo` 或用户那里取得。
+- **锁句柄：** `setObjectSource` 和 `unLock` 必须使用 `lock` 返回的 `lockHandle`。锁可能过期，或被其他人释放；失败后要重新锁定。
+- **激活顺序：** 先解锁再激活。工具返回 JSON，要查看其中的错误信息。
 
 ## 高效访问数据库
 
 SAP 系统数据量很大。写 ABAP 时只取需要的数据，减少性能影响和网络传输。不要在只需要少量数据时选出整张表，也不要使用过宽的 `WHERE`。
 
-*   **使用 `WHERE`：** `SELECT` 里始终用 `WHERE` 过滤，只取需要的行。
-*   **`UP TO 1 ROWS`：** 只需要一条记录时，若能提供 `SELECT SINGLE` 的全部关键字段，就用 `SELECT SINGLE`。否则用 `SELECT` 加上 `UP TO 1 ROWS`，让数据库找到第一条匹配记录后停止。示例：
+- **使用 `WHERE`：** `SELECT` 里始终用 `WHERE` 过滤，只取需要的行。
+- **`UP TO 1 ROWS`：** 只需要一条记录时，若能提供 `SELECT SINGLE` 的全部关键字段，就用 `SELECT SINGLE`。否则用 `SELECT` 加上 `UP TO 1 ROWS`，让数据库找到第一条匹配记录后停止。示例：
 
-    ```abap
-    SELECT vgbel FROM vbrp WHERE vbeln = @me->lv_vbeln INTO @DATA(lv_vgbel) UP TO 1 ROWS.
-      EXIT. " 找到后退出循环。
-    ENDSELECT.
-    ```
+  ```abap
+  SELECT vgbel FROM vbrp WHERE vbeln = @me->lv_vbeln INTO @DATA(lv_vgbel) UP TO 1 ROWS.
+    EXIT. " 找到后退出循环。
+  ENDSELECT.
+  ```
 
 ## 查看表和结构定义
 
 遇到未知字段名或表使用不正确时，用下面的工具查看 DDIC 对象：
 
-*   **`objectStructure`：** 按对象 URI 读取 ABAP 对象的结构和元数据，包括 DDIC 表和结构。先用 `searchObject` 把对象名解析成 URI。
-*   **`ddicElement`：** 读取 DDIC 元素的详情，例如数据元素或域。
-*   **`ddicRepositoryAccess`：** 按给定路径读取 DDIC 仓库信息。
-*   **`tableContents`：** 读取表的内容行，不是表定义。临时 `SELECT` 用 `runQuery`。
-
-````
+- **`objectStructure`：** 按对象 URI 读取 ABAP 对象的结构和元数据，包括 DDIC 表和结构。先用 `searchObject` 把对象名解析成 URI。
+- **`ddicElement`：** 读取 DDIC 元素的详情，例如数据元素或域。
+- **`ddicRepositoryAccess`：** 按给定路径读取 DDIC 仓库信息。
+- **`tableContents`：** 读取表的内容行，不是表定义。临时 `SELECT` 用 `runQuery`。
 
 ## 排错
 
-- **`npx` 找不到包，或客户端无法启动：** 确认 Node.js 已安装并在 PATH 中（`node -v`、`npm -v`）。Windows 上可把命令写成 `"command": "npx.cmd"`，或用源码构建，并把 `node dist/index.js` 写成绝对路径。
+- `npx` **找不到包，或客户端无法启动：** 确认 Node.js 已安装并在 PATH 中（`node -v`、`npm -v`）。Windows 上可把命令写成 `"command": "npx.cmd"`，或用源码构建，并把 `node dist/index.js` 写成绝对路径。
 - **SAP 连接错误：** 核对 `SAP_URL`、`SAP_USER`、`SAP_PASSWORD`、`SAP_CLIENT`，确认系统可达、用户有 ADT 权限，并且 `SICF` 中的 `/sap/bc/adt` 已激活。
 - **TLS 或自签名证书错误：** 在 Node 启动前把 `NODE_EXTRA_CA_CERTS` 设为受信任 CA 证书的绝对路径。证书校验保持开启。
 
@@ -221,24 +219,16 @@ SAP 系统数据量很大。写 ABAP 时只取需要的数据，减少性能影�
 
 1. **Fork 本仓库**
 2. **建立新分支**
-
    ```cmd
-   git checkout -b feature/your-feature-name
+      git checkout -b feature/your-feature-name
    ```
-
 3. **提交改动**
-
    ```cmd
-   git commit -m "Add some feature"
+      git commit -m "Add some feature"
    ```
-
 4. **推送到自己的仓库**
 
-   克隆出来的 `origin` 应是你自己的 fork，不要推到原作者仓库。
-
-   ```cmd
-   git push origin feature/your-feature-name
-   ```
+   克隆出来的 `origin` 是自己的 fork。
 
 5. **打开 Pull Request**
 
