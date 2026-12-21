@@ -1,6 +1,6 @@
 # ABAP ADT API MCP server
 
-这个服务保留上游的 SAP ABAP 工具，并增加 `readResultPage` 用来读取过大的结果。对象的增删改查、锁定、激活、运输请求、查询、调试、重构、Git 和分析共用一个 SAP 会话，由本机受信任的 stdio 客户端持有。能读什么、能改什么，由 SAP 权限决定。
+这个服务保留上游的 SAP ABAP 工具，并增加 `readResultPage` 用来读取过大的结果。对象的增删改查、锁定、激活、运输请求、调试、重构、Git 和分析共用一个 SAP 会话，由本机受信任的 stdio 客户端持有。`runQuery` 和 `tableContents` 走独立的短会话，避免数据预览在长会话里堆满临时子程序池。能读什么、能改什么，由 SAP 权限决定。
 
 ## 本 fork 增加的工具
 
@@ -205,7 +205,7 @@ SAP 系统数据量很大。写 ABAP 时只取需要的数据，减少性能影�
 - **`objectStructure`：** 按对象 URI 读取 ABAP 对象的结构和元数据，包括 DDIC 表和结构。先用 `searchObject` 把对象名解析成 URI。
 - **`ddicElement`：** 读取 DDIC 元素的详情，例如数据元素或域。
 - **`ddicRepositoryAccess`：** 按给定路径读取 DDIC 仓库信息。
-- **`tableContents`：** 读取表的内容行，不是表定义。临时 `SELECT` 用 `runQuery`。
+- **`tableContents`：** 读取表的内容行，不是表定义。临时 `SELECT` 用 `runQuery`。这两项走独立短会话，不占用锁定和调试用的 stateful 会话。
 
 ## 排错
 

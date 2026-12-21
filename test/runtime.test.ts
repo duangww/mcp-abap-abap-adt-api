@@ -32,8 +32,21 @@ export async function fixture(timeout = 2000) {
     const path = new URL(req.url!, "http://fixture").pathname;
     if (path === "/sap/bc/adt/compatibility/graph") {
       res.setHeader("x-csrf-token", "fixture-csrf");
-      res.setHeader("set-cookie", ["SAP_SESSIONID=fixture-session; Path=/"]);
+      const cookies = ["SAP_SESSIONID=fixture-session; Path=/"];
+      if (req.headers["x-sap-adt-sessiontype"] === "stateful")
+        cookies.push("sap-contextid=fixture-context; Path=/");
+      res.setHeader("set-cookie", cookies);
       res.end("<graph/>");
+      return;
+    }
+    if (
+      path === "/sap/bc/adt/datapreview/freestyle" ||
+      path === "/sap/bc/adt/datapreview/ddic"
+    ) {
+      res.setHeader("content-type", "application/xml");
+      res.end(
+        '<?xml version="1.0"?><tableData><columns><metadata name="MANDT" type="C" description="" keyAttribute="true" colType="" isKeyFigure="false" length="3"/><dataSet><data>800</data></dataSet></columns></tableData>',
+      );
       return;
     }
     if (path === "/sap/public/bc/icf/logoff") {
@@ -204,8 +217,8 @@ export async function fixture(timeout = 2000) {
 test("handlers register with current SDK and missing config remains discoverable", async () => {
   const r = new Runtime({});
   const s = createServer(r);
-  assert.equal(r.tools.length, 131);
-  assert.equal(new Set(r.tools.map((t) => t.definition.name)).size, 131);
+  assert.equal(r.tools.length, 133);
+  assert.equal(new Set(r.tools.map((t) => t.definition.name)).size, 133);
   assert.equal(decode(await r.invoke("healthcheck", {})).sapConfigured, false);
   await assert.rejects(r.invoke("login", {}), /Configure SAP/);
   await r.close();
@@ -226,7 +239,10 @@ test("real library login produces valid repeat results and sends expected auth, 
       "Basic " +
         Buffer.from("fixture-user:fixture-password").toString("base64"),
     );
-    assert.equal(r.headers.cookie, "SAP_SESSIONID=fixture-session");
+    assert.equal(
+      r.headers.cookie,
+      "SAP_SESSIONID=fixture-session; sap-contextid=fixture-context",
+    );
     assert.equal(r.headers["x-sap-adt-sessiontype"], "stateful");
     assert.match(f.requests[0].url, /sap-client=100/);
   } finally {
@@ -440,6 +456,60 @@ test("declared library structures validate objects, booleans and both debugger o
     );
   } finally {
     await r.close();
+  }
+});
+test("data preview uses a separate stateless session and keeps the main stateful context", async () => {
+  const f = await fixture();
+  try {
+    await f.runtime.invoke("login", {});
+    await f.runtime.invoke("getObjectSource", { objectSourceUrl: url });
+    const before = f.requests.at(-1);
+    assert.equal(before.headers["x-sap-adt-sessiontype"], "stateful");
+    assert.match(String(before.headers.cookie ?? ""), /sap-contextid=fixture-context/);
+
+    const query = decode(
+      await f.runtime.invoke("runQuery", {
+        sqlQuery: "SELECT MANDT FROM T000",
+        decode: false,
+      }),
+    );
+    assert.equal(query.status, "success");
+    assert.equal(query.result.values[0].MANDT, "800");
+
+    const preview = f.requests.filter((r) =>
+      String(r.url).includes("/sap/bc/adt/datapreview/"),
+    );
+    assert.ok(preview.length >= 1);
+    for (const request of preview) {
+      assert.equal(request.headers["x-sap-adt-sessiontype"], "stateless");
+      assert.doesNotMatch(
+        String(request.headers.cookie ?? ""),
+        /sap-contextid=/i,
+      );
+    }
+
+    await f.runtime.invoke("tableContents", {
+      ddicEntityName: "T000",
+      decode: false,
+    });
+    const ddic = f.requests.filter((r) =>
+      String(r.url).includes("/sap/bc/adt/datapreview/ddic"),
+    );
+    assert.ok(ddic.length >= 1);
+    for (const request of ddic) {
+      assert.equal(request.headers["x-sap-adt-sessiontype"], "stateless");
+      assert.doesNotMatch(
+        String(request.headers.cookie ?? ""),
+        /sap-contextid=/i,
+      );
+    }
+
+    await f.runtime.invoke("getObjectSource", { objectSourceUrl: url });
+    const after = f.requests.at(-1);
+    assert.equal(after.headers["x-sap-adt-sessiontype"], "stateful");
+    assert.match(String(after.headers.cookie ?? ""), /sap-contextid=fixture-context/);
+  } finally {
+    await f.close();
   }
 });
 test("large results remain retrievable without repeating SAP operations and Unicode pages are complete", () => {

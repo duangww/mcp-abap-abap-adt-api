@@ -1,9 +1,15 @@
 import { stringify } from "../lib/results.js";
-import { ADTClient } from "abap-adt-api";
 import { BaseHandler } from "./BaseHandler.js";
 import type { ToolDefinition } from "../types/tools.js";
 
 export class QueryHandlers extends BaseHandler {
+  /** Data preview compiles SQL with GENERATE SUBROUTINE POOL. A long stateful
+   *  session keeps those pools until the 36-pool kernel limit dumps. The clone
+   *  has its own cookie jar, stays stateless, and never sends sap-contextid. */
+  private previewClient() {
+    return this.adtclient.statelessClone;
+  }
+
   getTools(): ToolDefinition[] {
     return [
       {
@@ -76,7 +82,7 @@ export class QueryHandlers extends BaseHandler {
   async handleTableContents(args: any): Promise<any> {
     const startTime = performance.now();
     try {
-      const result = await this.adtclient.tableContents(
+      const result = await this.previewClient().tableContents(
         args.ddicEntityName,
         args.rowNumber ?? 100,
         args.decode,
@@ -103,7 +109,7 @@ export class QueryHandlers extends BaseHandler {
   async handleRunQuery(args: any): Promise<any> {
     const startTime = performance.now();
     try {
-      const result = await this.adtclient.runQuery(
+      const result = await this.previewClient().runQuery(
         args.sqlQuery,
         args.rowNumber ?? 100,
         args.decode,

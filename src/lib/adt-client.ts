@@ -3,11 +3,14 @@ import {
   isClassMetaData,
   type AbapObjectStructure,
   type ClassInclude,
+  type ClientOptions,
+  type HttpClient,
   type Link,
   type ObjectVersion,
 } from "abap-adt-api";
 import { XMLParser } from "fast-xml-parser";
 import { McpError, ErrorCode } from "./errors.js";
+import { BoundedHttpClient } from "./http.js";
 const array = (v: any): any[] =>
   v === undefined ? [] : Array.isArray(v) ? v : [v];
 const attrs = (v: any): Record<string, any> =>
@@ -20,6 +23,57 @@ const attrs = (v: any): Record<string, any> =>
  * is parsed as an object. Use the public raw request API and retain its documented
  * objectStructure shape, normalizing zero/one/many links without a private patch. */
 export class CompatibleAdtClient extends ADTClient {
+  private previewClone?: CompatibleAdtClient;
+  private readonly previewConfig: {
+    baseUrlOrClient: string | HttpClient;
+    username: string;
+    password: string | (() => Promise<string>);
+    client: string;
+    language: string;
+    options: ClientOptions;
+  };
+
+  constructor(
+    baseUrlOrClient: string | HttpClient,
+    username: string,
+    password: string | (() => Promise<string>),
+    client = "",
+    language = "",
+    options: ClientOptions = {},
+  ) {
+    super(baseUrlOrClient, username, password, client, language, options);
+    this.previewConfig = {
+      baseUrlOrClient,
+      username,
+      password,
+      client,
+      language,
+      options,
+    };
+  }
+
+  /** Library clone rebuilds from `baseUrl`, which is empty when the MCP uses
+   *  BoundedHttpClient. Keep a separate client so data preview stays stateless
+   *  and does not send the main session's sap-contextid. */
+  override get statelessClone(): ADTClient {
+    if (!this.previewClone) {
+      const config = this.previewConfig;
+      const target =
+        config.baseUrlOrClient instanceof BoundedHttpClient
+          ? new BoundedHttpClient(config.baseUrlOrClient.base)
+          : config.baseUrlOrClient;
+      this.previewClone = new CompatibleAdtClient(
+        target,
+        config.username,
+        config.password,
+        config.client,
+        config.language,
+        config.options,
+      );
+    }
+    return this.previewClone;
+  }
+
   override async objectStructure(
     objectUrl: string,
     version?: ObjectVersion,
