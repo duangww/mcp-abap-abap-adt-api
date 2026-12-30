@@ -512,6 +512,36 @@ test("data preview uses a separate stateless session and keeps the main stateful
     await f.close();
   }
 });
+test("runQuery rewrites Open SQL and wraps lines before calling ADT", async () => {
+  const f = await fixture();
+  try {
+    await f.runtime.invoke("login", {});
+    const longSql =
+      "SELECT e071.trkorr, e070.trstatus, e070.as4user, e070.as4date, e070.as4text FROM e071 INNER JOIN e070 ON e070.trkorr = e071.trkorr WHERE e071.obj_name = 'T000' AND e070.trstatus = 'R' ORDER BY e071.trkorr DESC LIMIT 2;";
+    const query = decode(
+      await f.runtime.invoke("runQuery", {
+        sqlQuery: longSql,
+        rowNumber: 100,
+        decode: false,
+      }),
+    );
+    assert.equal(query.status, "success");
+    assert.equal(query.rowNumber, 2);
+    assert.match(query.executedSql, /e071~trkorr/);
+    assert.match(query.executedSql, /DESCENDING/);
+    assert.doesNotMatch(query.executedSql, /LIMIT/);
+    const preview = f.requests.find((r) =>
+      String(r.url).includes("/sap/bc/adt/datapreview/freestyle"),
+    );
+    assert.ok(preview);
+    assert.match(String(preview.url), /rowNumber=2/);
+    assert.equal(preview.body, query.executedSql);
+    for (const line of String(preview.body).split(/\r?\n/))
+      assert.ok(line.length <= 255);
+  } finally {
+    await f.close();
+  }
+});
 test("large results remain retrievable without repeating SAP operations and Unicode pages are complete", () => {
   const pages = new ResultPages();
   const original = {

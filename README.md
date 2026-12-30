@@ -1,6 +1,6 @@
 # ABAP ADT API MCP server
 
-这个服务保留上游的 SAP ABAP 工具，并增加 `readResultPage` 用来读取过大的结果。对象的增删改查、锁定、激活、运输请求、调试、重构、Git 和分析共用一个 SAP 会话，由本机受信任的 stdio 客户端持有。`runQuery` 和 `tableContents` 走独立的短会话，避免数据预览在长会话里堆满临时子程序池。能读什么、能改什么，由 SAP 权限决定。
+这个服务保留上游的 SAP ABAP 工具，并增加 `readResultPage` 用来读取过大的结果。对象的增删改查、锁定、激活、运输请求、调试、重构、Git 和分析共用一个 SAP 会话，由本机受信任的 stdio 客户端持有。`runQuery` 和 `tableContents` 走独立的短会话，避免数据预览在长会话里堆满临时子程序池。发送前会把常见 SQL 改写成 ADT Open SQL，并把超过 255 个字符的行折开。能读什么、能改什么，由 SAP 权限决定。
 
 ## 本 fork 增加的工具
 
@@ -206,6 +206,7 @@ SAP 系统数据量很大。写 ABAP 时只取需要的数据，减少性能影�
 - **`ddicElement`：** 读取 DDIC 元素的详情，例如数据元素或域。
 - **`ddicRepositoryAccess`：** 按给定路径读取 DDIC 仓库信息。
 - **`tableContents`：** 读取表的内容行，不是表定义。临时 `SELECT` 用 `runQuery`。这两项走独立短会话，不占用锁定和调试用的 stateful 会话。
+- **`runQuery`：** 走 ADT Data Preview 的 Open SQL。JOIN 字段写成 `alias~field`，排序用 `DESCENDING`，行数用 `rowNumber`（最大 1000）。工具会改写 `alias.field`、`DESC`、`LIMIT`、末尾分号，并按 255 字符折行。若语句被改写，返回里带 `executedSql` 和 `rewrites`。
 
 ## 排错
 

@@ -1,6 +1,14 @@
 import { stringify } from "../lib/results.js";
+import {
+  explainDataPreviewFailure,
+  prepareDataPreviewSql,
+} from "../lib/dataPreviewSql.js";
+import { ErrorCode, McpError, safeError } from "../lib/errors.js";
 import { BaseHandler } from "./BaseHandler.js";
 import type { ToolDefinition } from "../types/tools.js";
+
+const OPEN_SQL_HINT =
+  "ABAP Open SQL SELECT via ADT data preview. JOIN fields use alias~field. Sort with ASCENDING/DESCENDING. Cap rows with rowNumber (max 1000), not LIMIT. Each source line is limited to 255 characters; this tool rewrites common SQL and wraps long lines.";
 
 export class QueryHandlers extends BaseHandler {
   /** Data preview compiles SQL with GENERATE SUBROUTINE POOL. A long stateful
@@ -14,7 +22,8 @@ export class QueryHandlers extends BaseHandler {
     return [
       {
         name: "tableContents",
-        description: "Retrieves the contents of an ABAP table.",
+        description:
+          "Retrieves the contents of an ABAP table. Optional sqlQuery uses the same Open SQL rules as runQuery.",
         inputSchema: {
           type: "object",
           properties: {
@@ -34,7 +43,8 @@ export class QueryHandlers extends BaseHandler {
             },
             sqlQuery: {
               type: "string",
-              description: "An optional SQL query to filter the data.",
+              description:
+                "Optional Open SQL filter or SELECT. JOIN uses alias~field. LIMIT and DESC are rewritten.",
               optional: true,
             },
           },
@@ -43,17 +53,19 @@ export class QueryHandlers extends BaseHandler {
       },
       {
         name: "runQuery",
-        description: "Runs a SQL query on the target system.",
+        description: OPEN_SQL_HINT,
         inputSchema: {
           type: "object",
           properties: {
             sqlQuery: {
               type: "string",
-              description: "The SQL query to execute.",
+              description:
+                "ABAP Open SQL SELECT. Use alias~field for JOIN, ASCENDING/DESCENDING for sort, and rowNumber instead of LIMIT.",
             },
             rowNumber: {
               type: "number",
-              description: "The maximum number of rows to retrieve.",
+              description:
+                "The maximum number of rows to retrieve. Default 100, max 1000.",
               optional: true,
             },
             decode: {
@@ -81,54 +93,106 @@ export class QueryHandlers extends BaseHandler {
 
   async handleTableContents(args: any): Promise<any> {
     const startTime = performance.now();
+    const originalSql =
+      typeof args.sqlQuery === "string" ? args.sqlQuery : undefined;
+    let executedSql = originalSql;
+    let rowNumber = args.rowNumber ?? 100;
+    let rewrites: string[] = [];
     try {
+      if (originalSql?.trim()) {
+        const prepared = prepareDataPreviewSql(originalSql, rowNumber);
+        executedSql = prepared.sql;
+        rowNumber = prepared.rowNumber;
+        rewrites = prepared.rewrites;
+      }
       const result = await this.previewClient().tableContents(
         args.ddicEntityName,
-        args.rowNumber ?? 100,
+        rowNumber,
         args.decode,
-        args.sqlQuery,
+        executedSql,
       );
       this.trackRequest(startTime, true);
-      return {
-        content: [
-          {
-            type: "text",
-            text: stringify({
-              status: "success",
-              result,
-            }),
-          },
-        ],
-      };
+      return this.queryResult(
+        result,
+        rowNumber,
+        originalSql,
+        executedSql,
+        rewrites,
+      );
     } catch (error: any) {
       this.trackRequest(startTime, false);
-      throw error;
+      throw this.queryError(error, originalSql, executedSql);
     }
   }
 
   async handleRunQuery(args: any): Promise<any> {
     const startTime = performance.now();
+    const originalSql = args.sqlQuery;
+    let executedSql = originalSql;
+    let rowNumber = args.rowNumber ?? 100;
+    let rewrites: string[] = [];
     try {
+      const prepared = prepareDataPreviewSql(originalSql, rowNumber);
+      executedSql = prepared.sql;
+      rowNumber = prepared.rowNumber;
+      rewrites = prepared.rewrites;
       const result = await this.previewClient().runQuery(
-        args.sqlQuery,
-        args.rowNumber ?? 100,
+        executedSql,
+        rowNumber,
         args.decode,
       );
       this.trackRequest(startTime, true);
-      return {
-        content: [
-          {
-            type: "text",
-            text: stringify({
-              status: "success",
-              result,
-            }),
-          },
-        ],
-      };
+      return this.queryResult(
+        result,
+        rowNumber,
+        originalSql,
+        executedSql,
+        rewrites,
+      );
     } catch (error: any) {
       this.trackRequest(startTime, false);
-      throw error;
+      throw this.queryError(error, originalSql, executedSql);
     }
+  }
+
+  private queryResult(
+    result: unknown,
+    rowNumber: number,
+    originalSql: string | undefined,
+    executedSql: string | undefined,
+    rewrites: string[],
+  ) {
+    const changed =
+      !!originalSql &&
+      !!executedSql &&
+      (originalSql.replace(/\r\n/g, "\n").trim() !== executedSql ||
+        rewrites.length > 0);
+    return {
+      content: [
+        {
+          type: "text",
+          text: stringify({
+            status: "success",
+            result,
+            rowNumber,
+            ...(changed ? { executedSql, rewrites } : {}),
+          }),
+        },
+      ],
+    };
+  }
+
+  private queryError(
+    error: unknown,
+    originalSql: string | undefined,
+    executedSql: string | undefined,
+  ) {
+    if (error instanceof McpError) return error;
+    const message = explainDataPreviewFailure(
+      safeError(error),
+      originalSql ?? "",
+      executedSql ?? originalSql ?? "",
+    );
+    return new McpError(ErrorCode.InternalError, message);
   }
 }
